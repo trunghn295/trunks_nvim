@@ -13,6 +13,7 @@ vim.opt.rtp:prepend(lazypath)
 
 require("lazy").setup({
   spec = {
+    { import = "plugins.image_viewer" },
     -- Core plugins
     { "nvim-lua/plenary.nvim", lazy = false },
 
@@ -82,16 +83,14 @@ require("lazy").setup({
         "MunifTanjim/nui.nvim",
       },
       cmd = "Neotree",
-      keys = {
-        { "<leader>e", ":Neotree toggle filesystem reveal=true<CR>", desc = "Toggle Neo-tree" },
-      },
       config = function()
         require("neo-tree").setup({
           close_if_last_window = true,
           popup_border_style = "rounded",
           filesystem = {
-            follow_current_file = { enabled = true },
-            use_libuv_file_watcher = true,
+            follow_current_file = { enabled = false },
+            bind_to_cwd = false,
+            use_libuv_file_watcher = false,
             -- optional nice defaults:
             filtered_items = {
               visible = true, -- show hidden files
@@ -100,10 +99,21 @@ require("lazy").setup({
               hide_by_name = { "node_modules", ".git" },
             },
           },
+          buffers = {
+            follow_current_file = { enabled = false },
+          },
+
+          git_status = {
+            follow_current_file = { enabled = false },
+          },
           window = {
             width = 35,
             mappings = {
               ["<space>"] = "none", -- disable space key
+              -- make sure *opening* a file is a simple open, no extra reveal/scroll logic
+              ["<cr>"] = "open",
+              ["l"] = "toggle_node",
+              ["h"] = "close_node",
             },
           },
           default_component_configs = {
@@ -181,7 +191,26 @@ require("lazy").setup({
       event = { "BufReadPost", "BufNewFile" },
       config = function()
         require("nvim-treesitter.configs").setup({
-          highlight = { enable = true },
+          -- Automatically install missing parsers when opening a file
+          auto_install = true,
+          -- Add all languages you actually use (yaml included)
+          ensure_installed = {
+            "lua",
+            "vim",
+            "vimdoc",
+            "python",
+            "bash",
+            "json",
+            "jsonc",
+            "yaml",
+            "toml",
+            "markdown",
+            "markdown_inline",
+            "typescript",
+          },
+          highlight = {
+            enable = true,
+          },
           indent = { enable = true }, -- optional
         })
       end,
@@ -298,9 +327,6 @@ require("lazy").setup({
       end,
     },
 
-    -- Example lazy plugin: only loads when you open markdown
-    { "iamcco/markdown-preview.nvim", ft = "markdown", build = "cd app && npm install" },
-
     -- Copilot integration (GitHub Copilot + CopilotChat)
     {
       "github/copilot.vim",
@@ -311,10 +337,10 @@ require("lazy").setup({
       "CopilotC-Nvim/CopilotChat.nvim",
       dependencies = { "nvim-lua/plenary.nvim" },
       event = "VeryLazy", -- loads after UI settles (you can change to CmdlineEnter or InsertEnter)
-
       config = function()
         require("CopilotChat").setup({
           -- See Configuration section for options
+          model = "gpt-5", -- AI model to use (e.g., 'gpt-4', 'gpt-3.5-turbo', etc.)
           window = {
             layout = "vertical", -- Layout of the chat window, can be "float", "horizontal" or "vertical"
             width = 0.4, -- Width of the chat window, can be a number (in columns) or a float (percentage)
@@ -332,15 +358,54 @@ require("lazy").setup({
           auto_fold = true, -- Automatically folds non-assistant messages
           prompts = {
             improve = {
-              prompt = "Please improve the following sentence:\n\n%s",
+              prompt = "Please improve the following sentence for clarity and conciseness:\n\n%s",
               description = "Improve the provided text",
             },
-          },
-          {
-            provider = "copilot", -- Provider to use for the chat, can be "copilot" or "openai",
-            model = "gpt-5", -- Model to use for the chat, can be "gpt-3.5-turbo" or "gpt-4"
+            feature = {
+              prompt = [[
+                Act as a Product Owner. Generate a feature specification based on the following descriptions.
+                The feature specification should include a title, a detailed description in about 5 sentences,
+                1 benefit hypothesis, and a short list of 4 acceptance criterias.
+                Write it in simple languages so that all stakeholder can easily understand.\n\n%s
+                ]],
+              description = "Generate feature specification",
+            },
           },
         })
+
+        --- Keymaps for CopilotChat
+        vim.keymap.set("n", "<leader>cpi", function()
+          local input = vim.fn.input("Text to improve: ")
+          if input == nil or input == "" then
+            print("Canceled")
+            return
+          end
+          require("CopilotChat").ask(
+            string.format("Please improve the following sentence for clarity and conciseness:\n\n%s", input),
+            { selection = false }
+          )
+        end, { desc = "Improve custom text" })
+
+        vim.keymap.set("n", "<leader>cpf", function()
+          local input = vim.fn.input("Raw description to create feature: ")
+          if input == nil or input == "" then
+            print("Canceled")
+            return
+          end
+          require("CopilotChat").ask(
+            string.format(
+              [[
+                Act as a Product Owner. Generate a feature specification based on the following descriptions.
+                The feature specification should include a title, a detailed description in about 5 sentences,
+                1 benefit hypothesis, and a short list of 4 acceptance criterias.
+                Write it in simple languages so that all stakeholder can easily understand.\n\n%s
+                ]],
+              input
+            ),
+            { selection = false }
+          )
+        end, { desc = "Generate feature specification" })
+        ---
       end,
     },
 
@@ -371,6 +436,14 @@ require("lazy").setup({
         -- Basic airline settings (you can add more)
         vim.g.airline_powerline_fonts = 1
         vim.g.airline_theme = "onedark" -- or any theme name you prefer
+        -- Detect Windows and set default shell to PowerShell
+        if vim.loop.os_uname().sysname == "Windows_NT" then
+          -- Use PowerShell inside Floaterm
+          vim.g.floaterm_shell = "powershell.exe"
+        else
+          -- Use the user's default shell on Linux/macOS
+          vim.g.floaterm_shell = vim.o.shell
+        end
       end,
     },
 
@@ -420,11 +493,11 @@ require("lazy").setup({
 
         -- Keymaps similar to MiniMap’s help
         vim.keymap.set("n", "<leader>mm", map.toggle, { desc = "MiniMap toggle" })
-        vim.keymap.set("n", "<leader>mo", map.open, { desc = "MiniMap open" })
-        vim.keymap.set("n", "<leader>mc", map.close, { desc = "MiniMap close" })
-        vim.keymap.set("n", "<leader>mr", map.refresh, { desc = "MiniMap refresh" })
-        vim.keymap.set("n", "<leader>ms", map.toggle_side, { desc = "MiniMap side" })
-        vim.keymap.set("n", "<leader>mf", map.toggle_focus, { desc = "MiniMap focus" })
+        -- vim.keymap.set("n", "<leader>mo", map.open, { desc = "MiniMap open" })
+        -- vim.keymap.set("n", "<leader>mc", map.close, { desc = "MiniMap close" })
+        -- vim.keymap.set("n", "<leader>mr", map.refresh, { desc = "MiniMap refresh" })
+        -- vim.keymap.set("n", "<leader>ms", map.toggle_side, { desc = "MiniMap side" })
+        -- vim.keymap.set("n", "<leader>mf", map.toggle_focus, { desc = "MiniMap focus" })
 
         -- Optional: auto-open on start (Kickstart starts in a real buffer)
         vim.api.nvim_create_autocmd("VimEnter", {
@@ -444,7 +517,7 @@ require("lazy").setup({
       opts = {
         -- delay between pressing a key and opening which-key (milliseconds)
         -- this setting is independent of vim.o.timeoutlen
-        delay = 0,
+        delay = 300,
         icons = {
           -- set icon mappings to true if you have a Nerd Font
           mappings = vim.g.have_nerd_font,
@@ -517,6 +590,7 @@ require("lazy").setup({
           bash = { "shfmt" },
           robot = { "robotidy" },
           java = { "google-java-format" },
+          yaml = { "yamlfmt", "prettier" },
           ["*"] = { "trim_whitespace", "trim_newlines" },
         },
         -- optional per-formatter tweaks
@@ -549,8 +623,141 @@ require("lazy").setup({
         },
       },
     },
+    {
+      "folke/snacks.nvim",
+      priority = 1000,
+      lazy = false,
+      ---@type snacks.Config
+      opts = {
+        -- your configuration comes here
+        -- or leave it empty to use the default settings
+        -- refer to the configuration section below
+        bigfile = { enabled = true },
+        dashboard = { enabled = true },
+        explorer = { enabled = false },
+        indent = { enabled = true },
+        input = { enabled = true },
+        picker = { enabled = true },
+        notifier = { enabled = true },
+        quickfile = { enabled = true },
+        scope = { enabled = true },
+        scroll = { enabled = true },
+        statuscolumn = { enabled = true },
+        words = { enabled = true },
+        image = { enabled = false },
+      },
+      config = function(_, opts)
+        local Snacks = require("snacks")
+        Snacks.setup(opts)
+
+        -- WORKAROUND: make blend safe when fg/bg are nil
+        local Util = require("snacks.util")
+        local orig_blend = Util.blend
+
+        Util.blend = function(fg, bg, alpha)
+          -- if something is missing, just skip blending and fall back
+          if not fg or not bg then
+            return fg or bg or "#ffffff"
+          end
+          return orig_blend(fg, bg, alpha)
+        end
+      end,
+    },
+    {
+      "mfussenegger/nvim-lint",
+      event = { "BufWritePost", "InsertLeave" },
+      config = function()
+        local lint = require("lint")
+
+        lint.linters_by_ft = {
+          javascript = { "eslint_d" },
+          typescript = { "eslint_d" },
+          python = { "flake8", "pylint" },
+          bash = { "shellcheck" },
+          sh = { "shellcheck" },
+        }
+
+        -- TOGGLE DIAGNOSTICS (virtual text, signs, etc.)
+        local diagnostics_enabled = false
+        vim.keymap.set("n", "<leader>lt", function()
+          diagnostics_enabled = not diagnostics_enabled
+
+          if diagnostics_enabled then
+            vim.diagnostic.enable()
+            lint.try_lint() -- run linter when turning diagnostics ON
+            print("Diagnostics: ON")
+          else
+            vim.diagnostic.disable()
+            print("Diagnostics: OFF")
+          end
+        end, { desc = "Run Linter, Toggle diagnostics" })
+      end,
+    },
+    -- Markdown preview
+    {
+      "iamcco/markdown-preview.nvim",
+      cmd = { "MarkdownPreviewToggle", "MarkdownPreview", "MarkdownPreviewStop" },
+      ft = { "markdown" },
+
+      -- Windows-friendly build command
+      -- Plugin will detect Windows and use `powershell` instead
+      build = function()
+        if vim.loop.os_uname().sysname == "Windows_NT" then
+          -- use PowerShell to install dependencies
+          vim.fn.system('powershell -Command "cd app; yarn install"')
+        else
+          -- linux / macOS
+          vim.fn.system("cd app && yarn install")
+        end
+      end,
+
+      init = function()
+        vim.g.mkdp_filetypes = { "markdown" }
+      end,
+
+      config = function()
+        vim.g.mkdp_open_to_the_world = 1
+        vim.g.mkdp_auto_start = 0
+        vim.g.mkdp_auto_close = 1
+
+        -- Browser setup for Windows
+        -- You can use: "firefox", "chrome", "msedge", "msedge.exe", or full path
+        if vim.loop.os_uname().sysname == "Windows_NT" then
+          vim.g.mkdp_browser = "msedge.exe"
+        else
+          vim.g.mkdp_browser = "firefox"
+        end
+      end,
+    },
+
+    -- Asciidoctor
+    {
+      "habamax/vim-asciidoctor",
+      ft = { "asciidoc", "adoc", "asciidoctor" },
+    },
+    -- PlantUML syntax highlighting (fallback if Treesitter fails)
+    {
+      "aklt/plantuml-syntax",
+      ft = { "puml", "plantuml" },
+    },
+
+    -- Open browser plugin (required for previewer)
+    {
+      "tyru/open-browser.vim",
+      cmd = { "OpenBrowser", "OpenBrowserSearch" },
+    },
+
+    -- PlantUML previewer
+    {
+      "weirongxu/plantuml-previewer.vim",
+      ft = { "puml", "plantuml" },
+      dependencies = { "tyru/open-browser.vim" },
+    },
 
     -- Add more plugins below…
+    --
+    -- Robocop for Robot Framework linting
+    require("plugins.robocop").setup(),
   },
 
   defaults = {

@@ -105,9 +105,10 @@ map(
 map("n", "<leader>cd", ":cd %:p:h<CR>:pwd<CR>", opts)
 
 -- Copilot Chat mappings
-map("n", "<leader>cc", ":CopilotChat<CR>", { desc = "Open CopilotChat" })
-map("n", "<leader>ct", ":CopilotChatToggle<CR>", { desc = "Toggle CopilotChat window" })
-map("n", "<leader>cr", ":CopilotChatReset<CR>", { desc = "Reset CopilotChat" })
+map("n", "<leader>cpn", ":CopilotChat<CR>", { desc = "Open CopilotChat" })
+map("n", "<leader>cpt", ":CopilotChatToggle<CR>", { desc = "Toggle CopilotChat window" })
+map("n", "<leader>cpr", ":CopilotChatReset<CR>", { desc = "Reset CopilotChat" })
+map("n", "<leader>cpm", ":CopilotChatModels<CR>", { desc = "Reset CopilotChat" })
 -- Accept Copilot suggestion with leader+Tab in insert mode
 vim.g.copilot_no_tab_map = true
 map(
@@ -116,10 +117,28 @@ map(
   'copilot#Accept("<Tab>")',
   { expr = true, silent = true, script = true, replace_keycodes = false }
 )
--- Example keybindings (optional)
+map("n", "<RightMouse>", "<Nop>", { silent = true })
 
 -- Airline tabline configuration (Lua)
 vim.g["airline#extensions#tabline#enabled"] = 1
 -- vim.g["airline#extensions#tabline#left_sep"] = " "
 -- vim.g["airline#extensions#tabline#left_alt_sep"] = "|"
 vim.g["airline#extensions#tabline#fnamemod"] = ":t"
+
+-- map("n", "<leader>oi", function()
+--   local file = vim.fn.expand("%:p")
+--   vim.fn.jobstart({ "wslview", file }, { detach = true })
+-- end, { desc = "Open image in Windows viewer" })
+
+-- Diagnostic key mappings
+map("n", "<leader>e", function()
+  vim.diagnostic.setloclist()
+end, { desc = "Show diagnostics list" })
+map("n", "gl", vim.diagnostic.open_float, { desc = "Line diagnostics" })
+
+-- Markdown Preview key mapping
+map("n", "<leader>mt", "<cmd>MarkdownPreviewToggle<CR>", { desc = "Markdown Preview Toggle" })
+map("n", "<leader>mr", "<cmd>MarkdownPreview<CR>", { desc = "Markdown Preview" })
+
+-- PlantUML key mappings
+vim.api.nvim_set_keymap("n", "<leader>pu", ":PlantumlOpen<CR>", { noremap = true, silent = true })
